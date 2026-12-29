@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 
 void main() => runApp(const AgriMetricsApp());
 
-const green = Color(0xFF176B45);
+const green = Color(0xFF004B44);
+const leaf = Color(0xFF76BC21);
+const neutral = Color(0xFFF8F9F5);
 const native = MethodChannel('agrimetrics/native');
 const apiBaseUrl = String.fromEnvironment('AGRIMETRICS_API_URL');
 const crops = ['Maïs', 'Soja', 'Riz', 'Manioc'];
@@ -38,13 +40,14 @@ class Entry {
     String? id,
     this.price = 0,
     this.category = '',
+    this.buyer = '',
     this.life = 1,
     this.synced = false,
   }) : id =
            id ??
            '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
   final String id;
-  final String kind, crop, category;
+  final String kind, crop, category, buyer;
   final double amount, price;
   final DateTime date;
   final int life;
@@ -56,6 +59,7 @@ class Entry {
     'amount': amount,
     'price': price,
     'category': category,
+    'buyer': buyer,
     'date': date.toIso8601String(),
     'life': life,
     'synced': synced,
@@ -68,6 +72,7 @@ class Entry {
     id: j['id'],
     price: (j['price'] as num).toDouble(),
     category: j['category'] ?? '',
+    buyer: j['buyer'] ?? '',
     life: j['life'] ?? 1,
     synced: j['synced'] ?? false,
   );
@@ -75,7 +80,7 @@ class Entry {
 
 class Ledger extends ChangeNotifier {
   final List<Entry> entries = [];
-  bool online = false, onboarded = false, consent = false;
+  bool online = false, onboarded = false, consent = false, introSeen = false;
   String phone = '';
   String? accessToken;
   Map<String, dynamic> profile = {};
@@ -99,6 +104,7 @@ class Ledger extends ChangeNotifier {
         entries.addAll((j['entries'] as List).map((e) => Entry.fromJson(e)));
         onboarded = j['onboarded'] ?? false;
         consent = j['consent'] ?? false;
+        introSeen = j['introSeen'] ?? false;
         phone = j['phone'] ?? '';
         accessToken = j['accessToken'];
         profile = Map<String, dynamic>.from(j['profile'] ?? {});
@@ -122,6 +128,7 @@ class Ledger extends ChangeNotifier {
       'entries': entries.map((e) => e.json()).toList(),
       'onboarded': onboarded,
       'consent': consent,
+      'introSeen': introSeen,
       'phone': phone,
       'accessToken': accessToken,
       'profile': profile,
@@ -311,6 +318,12 @@ class Ledger extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> finishIntro() async {
+    introSeen = true;
+    await save();
+    notifyListeners();
+  }
+
   void setOffline() {
     notifyListeners();
   }
@@ -341,9 +354,41 @@ class _AppState extends State<AgriMetricsApp> {
     title: 'AgriMetrics',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: green),
-      scaffoldBackgroundColor: const Color(0xfff6f8f6),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: green,
+        primary: green,
+        secondary: leaf,
+        surface: Colors.white,
+      ),
+      scaffoldBackgroundColor: neutral,
       useMaterial3: true,
+      fontFamily: 'sans-serif',
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE2E3DF)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE2E3DF)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: green, width: 1.5),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: green,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          minimumSize: const Size(0, 50),
+        ),
+      ),
     ),
     home: AnimatedBuilder(
       animation: ledger,
@@ -353,7 +398,85 @@ class _AppState extends State<AgriMetricsApp> {
                 ? (ledger.unlocked
                       ? MainShell(ledger: ledger)
                       : UnlockPage(ledger: ledger))
-                : Welcome(ledger: ledger)),
+                : (ledger.introSeen
+                      ? Welcome(ledger: ledger)
+                      : IntroPage(ledger: ledger))),
+    ),
+  );
+}
+
+class IntroPage extends StatelessWidget {
+  const IntroPage({super.key, required this.ledger});
+  final Ledger ledger;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 36, 28, 28),
+        child: Column(
+          children: [
+            const Spacer(),
+            Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                color: green,
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: const Icon(
+                Icons.agriculture_rounded,
+                color: Colors.white,
+                size: 58,
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'AgriMetrics',
+              style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                color: green,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Mesurer aujourd’hui, mieux nourrir demain',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Optimisez vos ressources et sécurisez vos récoltes avec la puissance des données agricoles.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF5D5F5C), height: 1.45),
+            ),
+            const Spacer(),
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: FilledButton.icon(
+                onPressed: ledger.finishIntro,
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('Commencer'),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'SOLUTION PROFESSIONNELLE POUR L’AGRICULTURE DURABLE',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 1.1,
+                color: Color(0xFF757875),
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -715,45 +838,62 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(ledger: widget.ledger, onGo: (i) => setState(() => tab = i)),
+      HomePage(
+        ledger: widget.ledger,
+        onGo: (i) => setState(() => tab = i),
+        onCharge: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Nouvelle charge')),
+              body: EntryPage(ledger: widget.ledger, kind: 'expense'),
+            ),
+          ),
+        ),
+      ),
       EntryPage(ledger: widget.ledger, kind: 'harvest'),
       EntryPage(ledger: widget.ledger, kind: 'sale'),
-      EntryPage(ledger: widget.ledger, kind: 'expense'),
       ResultPage(ledger: widget.ledger),
+      ProfilePage(ledger: widget.ledger),
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'AgriMetrics',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: green,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.agriculture_rounded,
+                color: Colors.white,
+                size: 21,
+              ),
+            ),
+            const SizedBox(width: 9),
+            const Text(
+              'AgriMetrics',
+              style: TextStyle(fontWeight: FontWeight.w800, color: green),
+            ),
+          ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Profil et aide',
-            onPressed: () => showModalBottomSheet(
-              context: context,
-              builder: (c) => SafeArea(
-                child: ListTile(
-                  leading: const Icon(Icons.person_outline),
-                  title: Text('Producteur • ${widget.ledger.phone}'),
-                  subtitle: const Text('Profil préchargé • Coopérative Démo'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.logout),
-                    onPressed: () {
-                      widget.ledger.onboarded = false;
-                      widget.ledger.save();
-                      Navigator.pop(c);
-                    },
-                  ),
-                ),
-              ),
+            tooltip: 'Notifications',
+            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Aucune nouvelle notification.')),
             ),
-            icon: const Icon(Icons.account_circle_outlined),
+            icon: const Icon(Icons.notifications_none_rounded),
           ),
         ],
       ),
       body: IndexedStack(index: tab, children: pages),
       bottomNavigationBar: NavigationBar(
+        height: 68,
+        backgroundColor: Colors.white,
+        indicatorColor: leaf.withValues(alpha: .16),
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: const [
@@ -764,19 +904,23 @@ class _MainShellState extends State<MainShell> {
           ),
           NavigationDestination(
             icon: Icon(Icons.grass_outlined),
-            label: 'Récolte',
+            selectedIcon: Icon(Icons.grass),
+            label: 'Production',
           ),
           NavigationDestination(
             icon: Icon(Icons.sell_outlined),
-            label: 'Vente',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Charge',
+            selectedIcon: Icon(Icons.sell),
+            label: 'Ventes',
           ),
           NavigationDestination(
             icon: Icon(Icons.insights_outlined),
-            label: 'Résultat',
+            selectedIcon: Icon(Icons.insights),
+            label: 'Rentabilité',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profil',
           ),
         ],
       ),
@@ -785,9 +929,15 @@ class _MainShellState extends State<MainShell> {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.ledger, required this.onGo});
+  const HomePage({
+    super.key,
+    required this.ledger,
+    required this.onGo,
+    required this.onCharge,
+  });
   final Ledger ledger;
   final ValueChanged<int> onGo;
+  final VoidCallback onCharge;
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(18),
@@ -796,10 +946,11 @@ class HomePage extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Bonjour 👋',
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+              'Tableau de bord',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: green,
+              ),
             ),
           ),
           IconButton(
@@ -812,6 +963,20 @@ class HomePage extends StatelessWidget {
           ),
         ],
       ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _filterPill(
+              Icons.calendar_month_outlined,
+              'Saison en cours',
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: _filterPill(Icons.expand_more, 'Toutes cultures')),
+        ],
+      ),
+      const SizedBox(height: 12),
       Text(
         ledger.online
             ? 'Connexion au serveur disponible'
@@ -822,29 +987,43 @@ class HomePage extends StatelessWidget {
       ),
       const SizedBox(height: 14),
       Card(
-        color: green,
+        color: Colors.white,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'RÉSULTAT NET ESTIMÉ',
-                style: TextStyle(color: Colors.white70),
+              const Row(
+                children: [
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: green,
+                    size: 20,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Mon Gain Net',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: green,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
+              const Text(
+                'Résultat net estimé pour la saison active',
+                style: TextStyle(color: Color(0xFF757875), fontSize: 12),
+              ),
+              const SizedBox(height: 14),
               Text(
                 '${_fmt(ledger.net())} FCFA',
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF151715),
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Revenus ${_fmt(ledger.revenue())}  •  Charges ${_fmt(ledger.variable() + ledger.amort())}',
-                style: const TextStyle(color: Colors.white),
               ),
             ],
           ),
@@ -855,37 +1034,54 @@ class HomePage extends StatelessWidget {
         children: [
           Expanded(
             child: _metric(
-              'Stock disponible',
-              '${_fmt(ledger.available())} kg',
-              Icons.inventory_2_outlined,
+              'Revenus',
+              '${_fmt(ledger.revenue())} FCFA',
+              Icons.trending_up_rounded,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: _metric(
-              'Ventes',
-              '${_fmt(ledger.revenue())} FCFA',
-              Icons.trending_up,
+              'Dépenses',
+              '${_fmt(ledger.variable() + ledger.amort())} FCFA',
+              Icons.trending_down_rounded,
             ),
           ),
         ],
       ),
       const SizedBox(height: 20),
       const Text(
-        'Déclaration rapide',
+        'Actions rapides',
         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
       ),
       const SizedBox(height: 10),
-      Row(
+      GridView.count(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 2.5,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
         children: [
-          _quick('Récolte', Icons.grass, green, () => onGo(1)),
-          _quick('Vente', Icons.sell, Colors.orange, () => onGo(2)),
-          _quick('Charge', Icons.receipt_long, Colors.blueGrey, () => onGo(3)),
+          _quick('Récolter', Icons.agriculture_rounded, green, () => onGo(1)),
+          _quick('Vendre', Icons.sell_outlined, leaf, () => onGo(2)),
+          _quick(
+            'Saisir charge',
+            Icons.payments_outlined,
+            const Color(0xFF002D40),
+            onCharge,
+          ),
+          _quick(
+            'Stock',
+            Icons.inventory_2_outlined,
+            const Color(0xFF002D40),
+            () => onGo(1),
+          ),
         ],
       ),
       const SizedBox(height: 20),
       const Text(
-        'Activité récente',
+        'Activités récentes',
         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
       ),
       ...ledger.entries
@@ -923,38 +1119,267 @@ class HomePage extends StatelessWidget {
   );
 }
 
-Widget _metric(String l, String v, IconData i) => Card(
+Widget _filterPill(IconData icon, String label) => Container(
+  height: 42,
+  padding: const EdgeInsets.symmetric(horizontal: 10),
+  decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(12),
+    border: Border.all(color: const Color(0xFFE2E3DF)),
+  ),
+  child: Row(
+    children: [
+      Icon(icon, size: 17, color: green),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ),
+      const Icon(Icons.expand_more, size: 17),
+    ],
+  ),
+);
+
+Widget _metric(String label, String value, IconData icon) => Card(
   child: Padding(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(13),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(i, color: green),
+        Row(
+          children: [
+            Icon(icon, color: green, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF5D5F5C)),
+            ),
+          ],
+        ),
         const SizedBox(height: 10),
-        Text(v, style: const TextStyle(fontWeight: FontWeight.bold)),
-        Text(l, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+            color: Color(0xFF151715),
+          ),
+        ),
       ],
     ),
   ),
 );
-Widget _quick(String s, IconData i, Color c, VoidCallback f) => Expanded(
-  child: Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: OutlinedButton(
-      onPressed: f,
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+
+Widget _quick(String label, IconData icon, Color color, VoidCallback onTap) =>
+    Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      child: Column(
-        children: [
-          Icon(i, color: c),
-          const SizedBox(height: 4),
-          Text(s),
-        ],
+    );
+
+Widget _stockStat(String label, double value) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Text(
+      label,
+      style: const TextStyle(
+        fontSize: 9,
+        letterSpacing: .6,
+        color: Color(0xFF757875),
       ),
     ),
-  ),
+    const SizedBox(height: 3),
+    Text(
+      '${_fmt(value)} kg',
+      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+    ),
+  ],
 );
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key, required this.ledger});
+  final Ledger ledger;
+  @override
+  Widget build(BuildContext context) {
+    final p = ledger.profile;
+    final name =
+        '${p['first_name'] ?? 'Producteur'} ${p['last_name'] ?? 'Démo'}';
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Center(
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 38,
+                backgroundColor: green,
+                child: const Icon(Icons.person, color: Colors.white, size: 38),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '+228 ${ledger.phone}',
+                style: const TextStyle(color: Color(0xFF5D5F5C)),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: leaf.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${p['role'] ?? 'PRODUCTEUR'}',
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        const Text(
+          'Informations du profil',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: [
+              _profileDetail('Nom et prénom', name),
+              _profileDetail('Téléphone', '+228 ${ledger.phone}'),
+              _profileDetail(
+                'Région / localité',
+                '${p['region'] ?? '—'} / ${p['locality'] ?? '—'}',
+              ),
+              _profileDetail('Filières', '${p['crops'] ?? '—'}'),
+              _profileDetail('Coopérative', '${p['cooperative'] ?? '—'}'),
+              _profileDetail(
+                'Superficie',
+                '${p['area_hectares'] ?? '—'} ha',
+                last: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.help_outline, color: green),
+                title: const Text('Aide et tutoriels'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (c) => AlertDialog(
+                    title: const Text('Aide AgriMetrics'),
+                    content: const Text(
+                      'Déclarez vos récoltes, ventes et charges. Vos chiffres sont enregistrés sur cet appareil hors connexion.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('Fermer'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout, color: green),
+                title: const Text('Déconnexion'),
+                onTap: () async {
+                  await ledger.setAccess(accepted: false);
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _profileDetail(String label, String value, {bool last = false}) =>
+      Column(
+        children: [
+          ListTile(
+            title: Text(
+              label.toUpperCase(),
+              style: const TextStyle(
+                fontSize: 10,
+                letterSpacing: .7,
+                color: Color(0xFF757875),
+              ),
+            ),
+            subtitle: Text(
+              value,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (!last) const Divider(height: 1, indent: 16, endIndent: 16),
+        ],
+      );
+}
+
+IconData _expenseIcon(String name) => switch (name) {
+  'Intrants' => Icons.eco_outlined,
+  'Outillage' => Icons.handyman_outlined,
+  'Main-d’œuvre' => Icons.groups_outlined,
+  'Énergie' => Icons.bolt_outlined,
+  'Eau' => Icons.water_drop_outlined,
+  'Investissement' => Icons.home_work_outlined,
+  'Transport' => Icons.local_shipping_outlined,
+  _ => Icons.category_outlined,
+};
 
 class EntryPage extends StatefulWidget {
   const EntryPage({super.key, required this.ledger, required this.kind});
@@ -967,6 +1392,7 @@ class EntryPage extends StatefulWidget {
 class _EntryPageState extends State<EntryPage> {
   String crop = crops.first, unit = 'kg', category = expenses.first;
   final qty = TextEditingController(), price = TextEditingController();
+  final buyer = TextEditingController();
   DateTime date = DateTime.now();
   int life = 5;
   String get title => widget.kind == 'harvest'
@@ -975,15 +1401,91 @@ class _EntryPageState extends State<EntryPage> {
       ? 'Déclarer une vente'
       : 'Enregistrer une charge';
   @override
+  void dispose() {
+    qty.dispose();
+    price.dispose();
+    buyer.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(18),
     children: [
-      Text(
-        title,
-        style: Theme.of(
-          context,
-        ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+      Row(
+        children: [
+          if (widget.kind == 'sale')
+            const Icon(Icons.agriculture_rounded, color: green, size: 22),
+          if (widget.kind == 'sale') const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              widget.kind == 'sale'
+                  ? 'Déclaration de Vente'
+                  : widget.kind == 'harvest'
+                  ? 'Ma Production'
+                  : 'Nouvelle Charge',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: green,
+              ),
+            ),
+          ),
+          if (widget.kind == 'harvest')
+            IconButton(
+              tooltip: 'Synchronisation',
+              onPressed: widget.ledger.online ? widget.ledger.sync : null,
+              icon: Icon(
+                Icons.sync,
+                color: widget.ledger.online ? green : Colors.black38,
+              ),
+            ),
+        ],
       ),
+      Text(
+        widget.kind == 'harvest'
+            ? 'Gérez vos récoltes et suivez vos stocks.'
+            : widget.kind == 'sale'
+            ? 'Déclarez vos ventes et suivez vos revenus.'
+            : 'Enregistrez vos dépenses pour suivre votre rentabilité.',
+        style: const TextStyle(color: Color(0xFF5D5F5C), fontSize: 13),
+      ),
+      if (widget.kind == 'sale') ...[
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: green,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'REVENU TOTAL ESTIMÉ',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
+                  letterSpacing: .7,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '${_fmt(widget.ledger.revenue())} FCFA',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 25,
+                ),
+              ),
+              const SizedBox(height: 3),
+              const Text(
+                'Chiffre d’affaires de la saison en cours',
+                style: TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 16),
       DropdownButtonFormField<String>(
         initialValue: crop,
@@ -1001,18 +1503,58 @@ class _EntryPageState extends State<EntryPage> {
         onChanged: (v) => setState(() => crop = v!),
       ),
       const SizedBox(height: 14),
-      if (widget.kind == 'expense')
-        DropdownButtonFormField<String>(
-          initialValue: category,
-          decoration: const InputDecoration(
-            labelText: 'Poste de charge',
-            border: OutlineInputBorder(),
-          ),
-          items: expenses
-              .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-              .toList(),
-          onChanged: (v) => setState(() => category = v!),
+      if (widget.kind == 'expense') ...[
+        const SizedBox(height: 10),
+        const Text(
+          '1. Choisir une catégorie',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
         ),
+        const SizedBox(height: 8),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 2.8,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+          children: expenses.map((item) {
+            final selected = category == item;
+            return Card(
+              color: selected ? leaf.withValues(alpha: .14) : Colors.white,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => category = item),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _expenseIcon(item),
+                        size: 18,
+                        color: selected ? green : const Color(0xFF5D5F5C),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          item,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
       if (widget.kind == 'harvest')
         DropdownButtonFormField<String>(
           initialValue: unit,
@@ -1068,6 +1610,14 @@ class _EntryPageState extends State<EntryPage> {
             );
           },
         ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: buyer,
+          decoration: const InputDecoration(
+            labelText: 'Nom de l’acheteur (facultatif)',
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+        ),
       ],
       if (widget.kind == 'expense' && category == 'Investissement') ...[
         const SizedBox(height: 14),
@@ -1108,19 +1658,72 @@ class _EntryPageState extends State<EntryPage> {
       FilledButton.icon(
         onPressed: _save,
         icon: const Icon(Icons.check),
-        label: const Text('Enregistrer la déclaration'),
+        label: Text(
+          widget.kind == 'harvest'
+              ? 'Enregistrer la Récolte'
+              : widget.kind == 'sale'
+              ? 'Enregistrer la vente'
+              : 'Enregistrer la charge',
+        ),
       ),
       const SizedBox(height: 20),
-      if (widget.kind == 'harvest')
+      if (widget.kind == 'harvest') ...[
+        const Text(
+          'Stock total par filière',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
         ...crops.map(
-          (c) => ListTile(
-            leading: const Icon(Icons.agriculture, color: green),
-            title: Text(c),
-            trailing: Text(
-              '${_fmt(widget.ledger.available(c))} kg disponibles',
+          (c) => Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.inventory_2_outlined,
+                        color: green,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          c,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        '${_fmt(widget.ledger.available(c))} kg dispo.',
+                        style: const TextStyle(
+                          color: green,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _stockStat('TOTAL', widget.ledger.harvest(c)),
+                      ),
+                      Expanded(
+                        child: _stockStat('VENDU', widget.ledger.sold(c)),
+                      ),
+                      Expanded(
+                        child: _stockStat('DISPO', widget.ledger.available(c)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
+      ],
     ],
   );
   void _save() async {
@@ -1145,6 +1748,7 @@ class _EntryPageState extends State<EntryPage> {
         date,
         price: p,
         category: category,
+        buyer: widget.kind == 'sale' ? buyer.text.trim() : '',
         life: life,
         synced: false,
       ),
@@ -1198,11 +1802,24 @@ class _ResultPageState extends State<ResultPage> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        Text(
-          'Mon résultat',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+        const Row(
+          children: [
+            Icon(Icons.insights_outlined, color: green),
+            SizedBox(width: 8),
+            Text(
+              'Vue Rentabilité',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: green,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Analyse financière de la campagne en cours.',
+          style: TextStyle(color: Color(0xFF5D5F5C), fontSize: 13),
         ),
         const SizedBox(height: 14),
         DropdownButtonFormField<String?>(
@@ -1224,10 +1841,60 @@ class _ResultPageState extends State<ResultPage> {
         ),
         const SizedBox(height: 16),
         Card(
+          color: net >= 0 ? const Color(0xFFE9F6DA) : const Color(0xFFFFF1E7),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(
+                  net >= 0 ? Icons.check_circle_outline : Icons.info_outline,
+                  color: net >= 0 ? green : Colors.deepOrange,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        net >= 0
+                            ? 'Votre exploitation est rentable !'
+                            : 'Votre résultat est déficitaire.',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: net >= 0 ? green : Colors.deepOrange,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        net >= 0
+                            ? 'Les ventes couvrent vos charges déclarées.'
+                            : 'Vérifiez les principaux postes de charges.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF454745),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Détail financier',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 _line('Revenus des ventes', rev, green),
                 const Divider(),
                 _line('Charges variables', -varc, Colors.orange),
@@ -1264,15 +1931,6 @@ class _ResultPageState extends State<ResultPage> {
                   'Progression : ${breakeven > 0 ? '${((sold / breakeven).clamp(0, 1) * 100).round()} %' : '—'}',
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  net >= 0
-                      ? 'Bravo, votre activité dégage un excédent.'
-                      : 'Votre résultat est déficitaire. Vérifiez les principaux postes de charges.',
-                  style: TextStyle(
-                    color: net >= 0 ? green : Colors.deepOrange,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
                 if (net < 0 && top.isNotEmpty)
                   Text(
                     'Charges les plus élevées : ${top.take(2).map((e) => '${e.key} (${_fmt(e.value)} FCFA)').join(' et ')}',

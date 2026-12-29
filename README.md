@@ -11,6 +11,10 @@ Application Flutter pour le producteur du MVP AgriMetrics, phase 1.
 - Déverrouillage Android par biométrie, avec code de l’appareil en repli quand Android le permet.
 - Bilan PDF enregistré dans Téléchargements et partageable depuis Android 10.
 
+## Direction visuelle Stitch
+
+Le parcours producteur reprend la palette Agri-Growth du projet Stitch : vert primaire `#004B44`, vert secondaire `#76BC21`, bleu profond `#002D40` et fond neutre `#F8F9F5`. La navigation mobile suit les cinq libellés de la maquette : Accueil, Production, Ventes, Rentabilité et Profil. La saisie des charges reste accessible depuis les actions rapides de l’accueil, conformément au périmètre fonctionnel.
+
 ## Contrat d’API attendu par le client mobile
 
 Configure `AGRIMETRICS_API_URL` sans slash final. Les routes utilisées actuellement sont :
